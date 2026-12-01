@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Antrian Penjahit - db_antrian_penjahit</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; }
+    body { margin: 0; background: #f4f6f8; color: #1e293b; }
+    header { background: #0f172a; color: #fff; padding: 16px 24px; }
+    header h1 { margin: 0 0 4px; font-size: 20px; }
+    header p { margin: 0; font-size: 13px; color: #cbd5e1; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; background: #e2e8f0; padding: 10px 24px; }
+    nav button {
+      border: 1px solid #94a3b8; background: #fff; color: #0f172a;
+      padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;
+    }
+    nav button.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    main { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+    .panel { display: none; background: #fff; padding: 20px; border-radius: 8px; border: 1px solid #cbd5e1; overflow-x: auto; }
+    .panel.active { display: block; }
+    .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    input, select, button.action { padding: 8px 10px; border: 1px solid #94a3b8; border-radius: 6px; font-size: 14px; }
+    button.action { background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    button.action:hover { background: #1d4ed8; }
+    button.action:disabled { background: #94a3b8; cursor: wait; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; }
+    th { background: #f1f5f9; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; background: #f8fafc; }
+    .card .num { font-size: 20px; font-weight: 700; margin-top: 6px; }
+    #statusBar { padding: 8px 24px; font-size: 13px; background: #fef9c3; color: #713f12; display: none; }
+    #statusBar.error { background: #fee2e2; color: #7f1d1d; display: block; }
+    #statusBar.info { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Sistem Antrian Penjahit (Tailor)</h1>
+    <p>Implementasi 5 Fitur Utama — Pelanggan, Penjahit, Layanan, Pesanan & Pembayaran (Supabase)</p>
+  </header>
+  <div id="statusBar"></div>
+
+  <nav>
+    <button class="active" onclick="showTab('pesanan', this)">F3. Pesanan & Antrean</button>
+    <button onclick="showTab('pelanggan', this)">F2. Pelanggan & Ukuran</button>
+    <button onclick="showTab('layanan', this)">F1. Katalog Layanan</button>
+    <button onclick="showTab('pembayaran', this)">F4. Pembayaran</button>
+    <button onclick="showTab('laporan', this)">F5. Laporan</button>
+  </nav>
+
+  <main>
+    <!-- F3: PESANAN & ANTREAN -->
+    <section id="pesanan" class="panel active">
+      <h2>Input Pesanan & Pantau Status Antrean</h2>
+      <form id="formPesanan" class="grid-form">
+        <select id="pesPelanggan" required></select>
+        <select id="pesPenjahit" required></select>
+        <select id="pesLayanan" required></select>
+        <input type="number" id="pesJumlah" min="1" value="1" placeholder="Jumlah" required />
+        <input type="date" id="pesTgl" required />
+        <input type="text" id="pesModel" placeholder="Keterangan model (misal: slimfit)" required />
+        <button type="submit" class="action">Simpan Pesanan</button>
+      </form>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th><th>Pelanggan</th><th>Penjahit</th><th>Layanan</th>
+            <th>Jml</th><th>Tgl Pesan</th><th>Deadline</th><th>Total</th><th>Status Antrean</th>
+          </tr>
+        </thead>
+        <tbody id="tbodyPesanan"></tbody>
+      </table>
+    </section>
+
+    <!-- F2: PELANGGAN & UKURAN -->
+    <section id="pelanggan" class="panel">
+      <h2>Data Pelanggan & Catatan Ukuran Tubuh</h2>
+      <form id="formPelanggan" class="grid-form">
+        <input type="text" id="pelNama" placeholder="Nama pelanggan" required />
+        <input type="text" id="pelHp" placeholder="No HP" required />
+        <input type="text" id="pelAlamat" placeholder="Alamat" required />
+        <input type="text" id="pelUkuran" placeholder="Ukuran (LD, PL, LP, PB)" required />
+        <button type="submit" class="action">Tambah Pelanggan</button>
+      </form>
+      <input type="text" id="cariPelanggan" placeholder="Cari nama atau alamat pelanggan..." oninput="renderPelanggan()" style="width:100%; max-width:360px;" />
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Nama</th><th>No HP</th><th>Alamat</th><th>Catatan Ukuran</th></tr>
+        </thead>
+        <tbody id="tbodyPelanggan"></tbody>
+      </table>
+    </section>
+
+    <!-- F1: KATALOG LAYANAN -->
+    <section id="layanan" class="panel">
+      <h2>Katalog Layanan Jahit & Estimasi</h2>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Nama Layanan</th><th>Kategori</th><th>Estimasi (Hari)</th><th>Harga Dasar</th></tr>
+        </thead>
+        <tbody id="tbodyLayanan"></tbody>
+      </table>
+    </section>
+
+    <!-- F4: PEMBAYARAN -->
+    <section id="pembayaran" class="panel">
+      <h2>Pencatatan Pembayaran (DP & Pelunasan)</h2>
+      <form id="formBayar" class="grid-form">
+        <select id="bayarPesanan" required></select>
+        <input type="date" id="bayarTgl" required />
+        <input type="number" id="bayarJumlah" min="1000" placeholder="Jumlah bayar (Rp)" required />
+        <select id="bayarMetode">
+          <option value="Cash">Cash</option>
+          <option value="Transfer BCA">Transfer BCA</option>
+          <option value="Transfer QRIS">Transfer QRIS</option>
+          <option value="Transfer DANA">Transfer DANA</option>
+        </select>
+        <button type="submit" class="action">Catat Pembayaran</button>
+      </form>
+      <table>
+        <thead>
+          <tr><th>ID Pesanan</th><th>Pelanggan</th><th>Total Biaya</th><th>Sudah Dibayar</th><th>Sisa Tagihan</th></tr>
+        </thead>
+        <tbody id="tbodyTagihan"></tbody>
+      </table>
+    </section>
+
+    <!-- F5: LAPORAN -->
+    <section id="laporan" class="panel">
+      <h2>Laporan Rekapitulasi</h2>
+      <div class="cards">
+        <div class="card"><div>Total Pembayaran Masuk</div><div class="num" id="lapPendapatan">Rp0</div></div>
+        <div class="card"><div>Pesanan Belum Selesai</div><div class="num" id="lapBelumSelesai">0</div></div>
+        <div class="card"><div>Total Sisa Tagihan</div><div class="num" id="lapSisaTagihan">Rp0</div></div>
+      </div>
+      <h3>Rekap Unit Dipesan per Layanan</h3>
+      <table>
+        <thead><tr><th>Nama Layanan</th><th>Total Unit Dipesan</th></tr></thead>
+        <tbody id="tbodyRekapLayanan"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script>
+    // ====== KONFIGURASI SUPABASE ======
+    const SUPABASE_URL = 'https://ujdiumwhkzcwslojoptu.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_BdMs7xVLME-aDk1HLgC1fQ_lLgQd4IL'; // publishable key (aman di frontend)
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // Data di memori, bentuknya sama seperti versi localStorage
+    let db = { pelanggan: [], penjahit: [], layanan: [], pesanan: [], pembayaran: [] };
+
+    const rp = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+    const today = () => new Date().toISOString().slice(0, 10);
+
+    function showStatus(msg, type) {
+      const bar = document.getElementById('statusBar');
+      bar.textContent = msg || '';
+      bar.className = msg ? type : '';
+    }
+
+    function addDays(dateStr, days) {
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() + Number(days));
+      return d.toISOString().slice(0, 10);
+    }
+
+    // ====== LOAD DATA DARI SUPABASE ======
+    async function loadData() {
+      showStatus('Memuat data dari Supabase...', 'info');
+      const [pel, pen, lay, pes, bay] = await Promise.all([
+        sb.from('pelanggan').select('*').order('id_pelanggan'),
+        sb.from('penjahit').select('*').order('id_penjahit'),
+        sb.from('layanan').select('*').order('id_layanan'),
+        sb.from('pesanan').select('*').order('id_pesanan'),
+        sb.from('pembayaran').select('*').order('id_bayar')
+      ]);
+
+      const err = [pel, pen, lay, pes, bay].find(r => r.error)?.error;
+      if (err) {
+        showStatus('Gagal memuat data: ' + err.message + ' (cek anon key & policy RLS)', 'error');
+        return;
+      }
+
+      db.pelanggan = pel.data.map(r => ({ id: r.id_pelanggan, nama: r.nama, hp: r.no_hp, alamat: r.alamat || '', ukuran: r.catatan_ukuran || '' }));
+      db.penjahit  = pen.data.map(r => ({ id: r.id_penjahit, nama: r.nama_penjahit }));
+      db.layanan   = lay.data.map(r => ({ id: r.id_layanan, nama: r.nama_layanan, kategori: r.kategori, hari: r.estimasi_hari, harga: Number(r.harga_dasar) }));
+      db.pesanan   = pes.data.map(r => ({
+        id: r.id_pesanan, id_pelanggan: r.id_pelanggan, id_penjahit: r.id_penjahit, id_layanan: r.id_layanan,
+        tgl_pesan: r.tgl_pesan, tgl_deadline: r.tgl_deadline, jumlah: r.jumlah,
+        model: r.keterangan_model || '', status: r.status_antrean, total: Number(r.total_biaya)
+      }));
+      db.pembayaran = bay.data.map(r => ({ id: r.id_bayar, id_pesanan: r.id_pesanan, tgl: r.tgl_bayar, jumlah: Number(r.jumlah_bayar), metode: r.metode }));
+
+      showStatus('', '');
+      renderAll();
+    }
+
+    function showTab(id, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+      renderAll();
+    }
+
+    // ====== RENDER ======
+    function renderSelects() {
+      // simpan pilihan saat ini agar tidak reset setiap render
+      const keep = { a: pesPelanggan.value, b: pesPenjahit.value, c: pesLayanan.value, d: bayarPesanan.value };
+      pesPelanggan.innerHTML = db.pelanggan.map(p => `<option value="${p.id}">${esc(p.nama)}</option>`).join('');
+      pesPenjahit.innerHTML = db.penjahit.map(j => `<option value="${j.id}">${esc(j.nama)}</option>`).join('');
+      pesLayanan.innerHTML = db.layanan.map(l => `<option value="${l.id}">${esc(l.nama)} (${rp(l.harga)})</option>`).join('');
+      bayarPesanan.innerHTML = db.pesanan.map(o => {
+        const pel = db.pelanggan.find(p => p.id === o.id_pelanggan)?.nama || '-';
+        return `<option value="${o.id}">Pesanan #${o.id} - ${esc(pel)}</option>`;
+      }).join('');
+      if (keep.a) pesPelanggan.value = keep.a;
+      if (keep.b) pesPenjahit.value = keep.b;
+      if (keep.c) pesLayanan.value = keep.c;
+      if (keep.d) bayarPesanan.value = keep.d;
+    }
+
+    function renderLayanan() {
+      tbodyLayanan.innerHTML = db.layanan.map(l => `
+        <tr><td>${l.id}</td><td>${esc(l.nama)}</td><td>${esc(l.kategori)}</td><td>${l.hari} hari</td><td>${rp(l.harga)}</td></tr>
+      `).join('');
+    }
+
+    function renderPelanggan() {
+      const q = (cariPelanggan.value || '').toLowerCase();
+      const rows = db.pelanggan.filter(p => p.nama.toLowerCase().includes(q) || p.alamat.toLowerCase().includes(q));
+      tbodyPelanggan.innerHTML = rows.map(p => `
+        <tr><td>${p.id}</td><td>${esc(p.nama)}</td><td>${esc(p.hp)}</td><td>${esc(p.alamat)}</td><td>${esc(p.ukuran)}</td></tr>
+      `).join('');
+    }
+
+    function renderPesanan() {
+      const statuses = ['Menunggu Antrean', 'Sedang Dikerjakan', 'Siap Diambil', 'Selesai'];
+      tbodyPesanan.innerHTML = db.pesanan.map(o => {
+        const pel = db.pelanggan.find(p => p.id === o.id_pelanggan)?.nama || '-';
+        const pen = db.penjahit.find(j => j.id === o.id_penjahit)?.nama || '-';
+        const lay = db.layanan.find(l => l.id === o.id_layanan)?.nama || '-';
+        const opts = statuses.map(s => `<option value="${s}" ${o.status === s ? 'selected' : ''}>${s}</option>`).join('');
+        return `
+          <tr>
+            <td>${o.id}</td><td>${esc(pel)}</td><td>${esc(pen)}</td><td>${esc(lay)}</td>
+            <td>${o.jumlah}</td><td>${o.tgl_pesan}</td><td>${o.tgl_deadline}</td>
+            <td>${rp(o.total)}</td>
+            <td><select onchange="updateStatus(${o.id}, this.value)">${opts}</select></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderPembayaran() {
+      tbodyTagihan.innerHTML = db.pesanan.map(o => {
+        const pel = db.pelanggan.find(p => p.id === o.id_pelanggan)?.nama || '-';
+        const dibayar = db.pembayaran.filter(b => b.id_pesanan === o.id).reduce((acc, b) => acc + b.jumlah, 0);
+        const sisa = Math.max(0, o.total - dibayar);
+        return `<tr><td>#${o.id}</td><td>${esc(pel)}</td><td>${rp(o.total)}</td><td>${rp(dibayar)}</td><td>${rp(sisa)}</td></tr>`;
+      }).join('');
+    }
+
+    function renderLaporan() {
+      const totalMasuk = db.pembayaran.reduce((acc, b) => acc + b.jumlah, 0);
+      const belumSelesai = db.pesanan.filter(o => o.status !== 'Selesai').length;
+      let totalSisa = 0;
+      db.pesanan.forEach(o => {
+        const dibayar = db.pembayaran.filter(b => b.id_pesanan === o.id).reduce((a, b) => a + b.jumlah, 0);
+        totalSisa += Math.max(0, o.total - dibayar);
+      });
+      lapPendapatan.textContent = rp(totalMasuk);
+      lapBelumSelesai.textContent = belumSelesai;
+      lapSisaTagihan.textContent = rp(totalSisa);
+
+      tbodyRekapLayanan.innerHTML = db.layanan.map(l => {
+        const unit = db.pesanan.filter(o => o.id_layanan === l.id).reduce((a, o) => a + o.jumlah, 0);
+        return `<tr><td>${esc(l.nama)}</td><td>${unit}</td></tr>`;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderSelects();
+      renderLayanan();
+      renderPelanggan();
+      renderPesanan();
+      renderPembayaran();
+      renderLaporan();
+    }
+
+    // ====== AKSI KE SUPABASE ======
+    async function updateStatus(idPesanan, statusBaru) {
+      const { error } = await sb.from('pesanan').update({ status_antrean: statusBaru }).eq('id_pesanan', idPesanan);
+      if (error) { showStatus('Gagal update status: ' + error.message, 'error'); }
+      await loadData();
+    }
+
+    async function withLock(form, fn) {
+      const btn = form.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try { await fn(); } finally { btn.disabled = false; }
+    }
+
+    formPelanggan.addEventListener('submit', (e) => {
+      e.preventDefault();
+      withLock(formPelanggan, async () => {
+        const { error } = await sb.from('pelanggan').insert({
+          nama: pelNama.value.trim(),
+          no_hp: pelHp.value.trim(),
+          alamat: pelAlamat.value.trim(),
+          catatan_ukuran: pelUkuran.value.trim()
+        });
+        if (error) return showStatus('Gagal tambah pelanggan: ' + error.message, 'error');
+        formPelanggan.reset();
+        await loadData();
+      });
+    });
+
+    formPesanan.addEventListener('submit', (e) => {
+      e.preventDefault();
+      withLock(formPesanan, async () => {
+        const lay = db.layanan.find(l => l.id === Number(pesLayanan.value));
+        const jml = Number(pesJumlah.value);
+        const tgl = pesTgl.value;
+        const { error } = await sb.from('pesanan').insert({
+          id_pelanggan: Number(pesPelanggan.value),
+          id_penjahit: Number(pesPenjahit.value),
+          id_layanan: lay.id,
+          tgl_pesan: tgl,
+          tgl_deadline: addDays(tgl, lay.hari),
+          jumlah: jml,
+          keterangan_model: pesModel.value.trim(),
+          status_antrean: 'Menunggu Antrean',
+          total_biaya: jml * lay.harga
+        });
+        if (error) return showStatus('Gagal simpan pesanan: ' + error.message, 'error');
+        formPesanan.reset();
+        pesTgl.value = today();
+        await loadData();
+      });
+    });
+
+    formBayar.addEventListener('submit', (e) => {
+      e.preventDefault();
+      withLock(formBayar, async () => {
+        const { error } = await sb.from('pembayaran').insert({
+          id_pesanan: Number(bayarPesanan.value),
+          tgl_bayar: bayarTgl.value,
+          jumlah_bayar: Number(bayarJumlah.value),
+          metode: bayarMetode.value
+        });
+        if (error) return showStatus('Gagal catat pembayaran: ' + error.message, 'error');
+        formBayar.reset();
+        bayarTgl.value = today();
+        await loadData();
+      });
+    });
+
+    // ====== START ======
+    pesTgl.value = today();
+    bayarTgl.value = today();
+    if (!SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.startsWith('ISI_')) {
+      showStatus('Isi SUPABASE_ANON_KEY di bagian <script> dulu (Project Settings > API).', 'error');
+    } else {
+      loadData();
+    }
+  </script>
+</body>
+</html>
