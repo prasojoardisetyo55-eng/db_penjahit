@@ -11,3 +11,8 @@ BEGIN
       'CREATE POLICY "akses_publik" ON public.%I FOR ALL TO anon, authenticated USING (true) WITH CHECK (true)', t);
   END LOOP;
 END $$;
+
+-- Izin level tabel (RLS saja tidak cukup; tanpa GRANT muncul "permission denied for table ...")
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
